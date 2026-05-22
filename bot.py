@@ -26,22 +26,29 @@ produits_surveilles = []
 
 NOM, URL, PRIX = range(3)
 
+# ─── UTILITAIRES ─────────────────────────────────────
+
+def formater_prix(prix):
+    return f"{int(prix):,}".replace(",", " ")
+
 # ─── MENU PRINCIPAL ──────────────────────────────────
 
 def menu_principal():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📦 Surveiller un produit", callback_data="surveille")],
-        [InlineKeyboardButton("📋 Mes produits",          callback_data="liste")],
+        [InlineKeyboardButton("🔍 Surveiller un produit", callback_data="surveille")],
+        [InlineKeyboardButton("📦 Mes produits",          callback_data="liste")],
         [InlineKeyboardButton("✏️ Modifier un prix",      callback_data="modifierprix")],
-        [InlineKeyboardButton("🛑 Tout arrêter",          callback_data="stop")],
+        [InlineKeyboardButton("🔴 Tout arrêter",          callback_data="stop")],
     ])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "👋 Bonjour ! Je suis ton bot de surveillance de prix.\n\n"
-        "Je surveille les prix sur Jumia CI et t'alerte sur Telegram "
-        "dès qu'un produit atteint ton prix cible.\n\n"
-        "Que veux-tu faire ?",
+        "👋 Bienvenue sur *AlertePrix* !\n\n"
+        "Je vous aide à surveiller les prix "
+        "de vos produits préférés.\n\n"
+        "Choisissez une option ci-dessous "
+        "pour commencer.",
+        parse_mode="Markdown",
         reply_markup=menu_principal()
     )
 
@@ -56,9 +63,12 @@ async def bouton_clique(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 reply_markup=menu_principal()
             )
         else:
-            texte = "📋 *Produits surveillés :*\n\n"
+            texte = "📦 *Mes produits surveillés :*\n\n"
             for p in produits_surveilles:
-                texte += f"• *{p['nom']}* — cible : {p['prix_cible']} FCFA\n"
+                texte += (
+                    f"• *{p['nom']}*\n"
+                    f"  └ Cible : {formater_prix(p['prix_cible'])} FCFA\n\n"
+                )
             await query.message.reply_text(
                 texte,
                 parse_mode="Markdown",
@@ -68,13 +78,14 @@ async def bouton_clique(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif query.data == "stop":
         produits_surveilles.clear()
         await query.message.reply_text(
-            "🛑 Surveillance arrêtée pour tous les produits.",
+            "🛑 Surveillance arrêtée.\n"
+            "Tous vos produits ont été retirés.",
             reply_markup=menu_principal()
         )
 
     elif query.data == "menu":
         await query.message.reply_text(
-            "Que veux-tu faire ?",
+            "Choisissez une option ci-dessous pour commencer.",
             reply_markup=menu_principal()
         )
 
@@ -82,40 +93,50 @@ async def bouton_clique(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def surveille_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.callback_query:
-        await update.callback_query.message.reply_text("📦 Quel est le nom du produit ?")
+        await update.callback_query.message.reply_text(
+            "🛍️ Quel est le nom du produit "
+            "que vous souhaitez surveiller ?"
+        )
     else:
-        await update.message.reply_text("📦 Quel est le nom du produit ?")
+        await update.message.reply_text(
+            "🛍️ Quel est le nom du produit "
+            "que vous souhaitez surveiller ?"
+        )
     return NOM
 
 async def recevoir_nom(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["nom"] = update.message.text.strip()
-    await update.message.reply_text("🔗 Envoie-moi le lien du produit.")
+    await update.message.reply_text(
+        "🔗 Merci ! Envoyez-moi le lien (URL) du produit."
+    )
     return URL
 
 async def recevoir_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["url"] = update.message.text.strip()
-    await update.message.reply_text("💰 À quel prix veux-tu être alerté ? (en FCFA)")
+    await update.message.reply_text(
+        "💰 À quel prix souhaitez-vous être alerté ? (en FCFA)"
+    )
     return PRIX
 
 async def recevoir_prix(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         prix_cible = float(update.message.text.strip())
     except ValueError:
-        await update.message.reply_text("❌ Prix invalide. Entre un nombre ex: 75000")
+        await update.message.reply_text("❌ Prix invalide. Entre un nombre ex: 15000")
         return PRIX
 
     nom = context.user_data["nom"]
     url = context.user_data["url"]
     chat_id = update.message.chat_id
 
-    await update.message.reply_text("🔍 Je vérifie le prix sur la page, patiente...")
+    await update.message.reply_text("🔍 Je vérifie le prix sur la page, patientez...")
 
     prix_actuel = get_prix(url)
 
     if prix_actuel is None:
         await update.message.reply_text(
             "❌ Impossible de lire le prix sur cette page.\n"
-            "Vérifie que l'URL est correcte.",
+            "Vérifiez que l'URL est correcte.",
             reply_markup=menu_principal()
         )
         return ConversationHandler.END
@@ -130,10 +151,10 @@ async def recevoir_prix(update: Update, context: ContextTypes.DEFAULT_TYPE):
     sauvegarder_prix(nom, url, prix_cible, prix_actuel)
 
     await update.message.reply_text(
-        f"✅ *{nom}* ajouté !\n\n"
-        f"Prix actuel : *{prix_actuel} FCFA*\n"
-        f"Ton prix cible : *{prix_cible} FCFA*\n\n"
-        f"Je t'alerte dès que le prix passe sous *{prix_cible} FCFA* 🔔",
+        f"✅ Alerte activée avec succès !\n"
+        f"Je vous notifierai dès que le prix "
+        f"de *{nom}* sera inférieur ou égal "
+        f"à *{formater_prix(prix_cible)} FCFA*.",
         parse_mode="Markdown",
         reply_markup=menu_principal()
     )
@@ -162,9 +183,9 @@ async def modifierprix_start(update: Update, context: ContextTypes.DEFAULT_TYPE)
             )
         return ConversationHandler.END
 
-    texte = "✏️ Quel produit veux-tu modifier ?\n\n"
+    texte = "✏️ Quel produit souhaitez-vous modifier ?\n\n"
     for p in produits_surveilles:
-        texte += f"• {p['nom']}\n"
+        texte += f"• {p['nom']} — {formater_prix(p['prix_cible'])} FCFA\n"
 
     if update.callback_query:
         await update.callback_query.message.reply_text(texte)
@@ -191,7 +212,7 @@ async def modifierprix_nom(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["produit_a_modifier"] = produit_trouve
     await update.message.reply_text(
         f"💰 Nouveau prix cible pour *{nom}* ? (en FCFA)\n"
-        f"Prix actuel : *{produit_trouve['prix_cible']} FCFA*",
+        f"Prix actuel : *{formater_prix(produit_trouve['prix_cible'])} FCFA*",
         parse_mode="Markdown"
     )
     return PRIX
@@ -209,8 +230,8 @@ async def modifierprix_prix(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text(
         f"✅ Prix mis à jour pour *{produit['nom']}*\n\n"
-        f"Ancien prix : *{ancien_prix} FCFA*\n"
-        f"Nouveau prix : *{nouveau_prix} FCFA*",
+        f"Ancien prix : *{formater_prix(ancien_prix)} FCFA*\n"
+        f"Nouveau prix : *{formater_prix(nouveau_prix)} FCFA*",
         parse_mode="Markdown",
         reply_markup=menu_principal()
     )
@@ -226,9 +247,12 @@ async def liste(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    texte = "📋 *Produits surveillés :*\n\n"
+    texte = "📦 *Mes produits surveillés :*\n\n"
     for p in produits_surveilles:
-        texte += f"• *{p['nom']}* — cible : {p['prix_cible']} FCFA\n"
+        texte += (
+            f"• *{p['nom']}*\n"
+            f"  └ Cible : {formater_prix(p['prix_cible'])} FCFA\n\n"
+        )
     await update.message.reply_text(
         texte,
         parse_mode="Markdown",
@@ -238,7 +262,8 @@ async def liste(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def stop(update: Update, context: ContextTypes.DEFAULT_TYPE):
     produits_surveilles.clear()
     await update.message.reply_text(
-        "🛑 Surveillance arrêtée pour tous les produits.",
+        "🛑 Surveillance arrêtée.\n"
+        "Tous vos produits ont été retirés.",
         reply_markup=menu_principal()
     )
 
@@ -263,7 +288,8 @@ async def verifier_tous_les_prix():
                 produit["chat_id"],
                 produit["nom"],
                 prix_actuel,
-                produit["prix_cible"]
+                produit["prix_cible"],
+                produit["url"]
             )
 
 def lancer_verification():
@@ -317,4 +343,4 @@ if __name__ == "__main__":
     )
     thread.start()
 
-    app.run_polling()
+    app.run_polling(drop_pending_updates=True)
