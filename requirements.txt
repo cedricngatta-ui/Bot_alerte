@@ -1,0 +1,6 @@
+requests
+beautifulsoup4
+cloudscraper
+python-telegram-bot[job-queue]
+schedule
+python-dotenv
